@@ -1,4 +1,4 @@
-### Case source code:
+> Case source code
 https://github.com/aceld/zinx-usage/tree/main/quick_start
 
 ## Download zinx Source
