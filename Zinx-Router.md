@@ -209,3 +209,157 @@ Handle: recv from client : msgId= 2 , data= pong...pong...pong...[FromServer]
 
 The above example is the basic routing configuration mode of Zinx.
 
+## 4. Router Link Jump
+In the Router call, `Abort()` or `Goto()` can be used in the callback `Handler()` to terminate or jump to the corresponding callback node.
+
+### Abort
+Terminate the link.
+Server-side code in `router-goto/server.go`:
+```go
+package main
+
+import (
+	"fmt"
+	"github.com/aceld/zinx/ziface"
+	"github.com/aceld/zinx/znet"
+)
+
+type TestRouter struct {
+	znet.BaseRouter
+}
+
+func (t *TestRouter) PreHandle(req ziface.IRequest) {
+	fmt.Println("--> Call PreHandle")
+}
+
+func (t *TestRouter) Handle(req ziface.IRequest) {
+	fmt.Println("--> Call Handle")
+
+	//Terminate the route link call
+	req.Abort()
+}
+
+func (t *TestRouter) PostHandle(req ziface.IRequest) {
+	fmt.Println("--> Call PostHandle")
+}
+
+func main() {
+	s := znet.NewServer()
+	s.AddRouter(1, &TestRouter{})
+	s.Serve()
+}
+```
+Client-side code in `router-goto/client.go`:
+```go
+package main
+
+import (
+	"fmt"
+	"github.com/aceld/zinx/ziface"
+	"github.com/aceld/zinx/znet"
+	"time"
+)
+
+//Customize client business
+func pingLoop(conn ziface.IConnection) {
+	for {
+		err := conn.SendMsg(1, []byte("Ping...Ping...Ping...[FromClient]"))
+		if err != nil {
+			fmt.Println(err)
+			break
+		}
+
+		time.Sleep(1 * time.Second)
+	}
+}
+
+//Execute when creating a connection
+func onClientStart(conn ziface.IConnection) {
+	fmt.Println("onClientStart is Called ... ")
+	go pingLoop(conn)
+}
+
+func main() {
+	//Create a Client
+	client := znet.NewClient("127.0.0.1", 8999)
+
+	//Set the hook function after the connection is established
+	client.SetOnConnStart(onClientStart)
+
+	//Start the client
+	client.Start()
+
+	//Prevent process exit and wait for interrupt signal
+	select {}
+}
+```
+Run the server and client, and observe the printed information in the server terminal:
+```bash
+ $ go run server.go  
+--> Call PreHandle
+--> Call Handle
+--> Call PreHandle
+--> Call Handle
+--> Call PreHandle
+--> Call Handle
+--> Call PreHandle
+--> Call Handle
+```
+The link only executed `PreHandle()` --> `Handle()` and terminated without executing `PostHandle()`.
+
+### Goto
+> **Note**:
+> Be careful, it will cause loop calling
+Jump to the link, the jump node provides three macros as follows:
+```bash
+znet.PRE_HANDLE
+znet.HANDLE
+znet.POST_HANDLE
+```
+Server-side code:
+```go
+package main
+
+import (
+	"fmt"
+	"github.com/aceld/zinx/ziface"
+	"github.com/aceld/zinx/znet"
+)
+
+type TestRouter struct {
+	znet.BaseRouter
+}
+
+func (t *TestRouter) PreHandle(req ziface.IRequest) {
+	fmt.Println("--> Call PreHandle")
+
+	//Jump
+	req.Goto(znet.POST_HANDLE)
+}
+
+func (t *TestRouter) Handle(req ziface.IRequest) {
+	fmt.Println("--> Call Handle")
+}
+
+func (t *TestRouter) PostHandle(req ziface.IRequest) {
+	fmt.Println("--> Call PostHandle")
+}
+
+func main() {
+	s := znet.NewServer()
+	s.AddRouter(1, &TestRouter{})
+	s.Serve()
+}
+```
+Run the server and client, and observe the print information in the server terminal:
+```bash
+$go run server.go
+--> Call PreHandle
+--> Call PostHandle
+--> Call PreHandle
+--> Call PostHandle
+--> Call PreHandle
+--> Call PostHandle
+```
+The result is that it jumps directly from `PreHandle()` to `PostHandle()`.
+
