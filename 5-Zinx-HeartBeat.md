@@ -67,5 +67,166 @@ func main() {
 }
 ```
 
+## 3. Customizing Heartbeat Messages and Processing Mechanisms
+Zinx's heartbeat detection mechanism also provides the following options, which can be passed as custom parameters when creating a heartbeat detector using the method StartHeartBeatWithOption(interval time.Duration, option *ziface.HeartBeatOption):
+```go
+// User-defined heartbeat message processing function
+type HeartBeatMsgFunc func(IConnection) []byte
+
+// User-defined processing function when the remote connection is not alive
+type OnRemoteNotAlive func(IConnection)
+
+type HeartBeatOption struct {
+	MakeMsg          HeartBeatMsgFunc // User-defined heartbeat message processing function
+	OnRemoteNotAlive OnRemoteNotAlive // User-defined processing function when the remote connection is not alive
+	HeadBeatMsgID    uint32           // User-defined heartbeat detection message ID
+	Router           IRouter          // User-defined heartbeat detection message business processing route
+}
+```
+
+### 3.1 Starting custom heartbeat detection on the server
+
+```go
+package main
+
+import (
+	"fmt"
+	"github.com/aceld/zinx/ziface"
+	"github.com/aceld/zinx/znet"
+	"time"
+)
+
+// Custom heartbeat message processing method
+func myHeartBeatMsg(conn ziface.IConnection) []byte {
+	return []byte("heartbeat, I am server, I am alive")
+}
+
+// Custom method to handle remote connection not alive
+func myOnRemoteNotAlive(conn ziface.IConnection) {
+	fmt.Println("myOnRemoteNotAlive is Called, connID=", conn.GetConnID(), "remoteAddr = ", conn.RemoteAddr())
+	// Close the connection
+	conn.Stop()
+}
+
+// Custom router for heartbeat messages
+type myHeartBeatRouter struct {
+	znet.BaseRouter
+}
+
+func (r *myHeartBeatRouter) Handle(request ziface.IRequest) {
+	// Business logic handling
+	fmt.Println("in MyHeartBeatRouter Handle, recv from client : msgId=", request.GetMsgID(), ", data=", string(request.GetData()))
+}
+
+func main() {
+	// Create a server
+	s := znet.NewServer()
+
+	myHeartBeatMsgID := 88888
+
+	// Start heartbeat detection with custom options
+	s.StartHeartBeatWithOption(1*time.Second, &ziface.HeartBeatOption{
+		MakeMsg:          myHeartBeatMsg,
+		OnRemoteNotAlive: myOnRemoteNotAlive,
+		Router:           &myHeartBeatRouter{},
+		HeadBeatMsgID:    uint32(myHeartBeatMsgID),
+	})
+
+	// Start the server
+	s.Serve()
+}
+```
+
+### 3.2 Enable Custom Heartbeat Check on the Client Side
+
+```go
+package main
+
+import (
+	"fmt"
+	"github.com/aceld/zinx/ziface"
+	"github.com/aceld/zinx/znet"
+	"time"
+)
+
+// Custom heartbeat message processing function for the client
+func myClientHeartBeatMsg(conn ziface.IConnection) []byte {
+	return []byte("heartbeat, I am Client, I am alive")
+}
+
+// Custom processing function when the remote connection is not alive
+func myClientOnRemoteNotAlive(conn ziface.IConnection) {
+	fmt.Println("myClientOnRemoteNotAlive is Called, connID=", conn.GetConnID(), "remoteAddr = ", conn.RemoteAddr())
+	// Close the connection
+	conn.Stop()
+}
+
+// Custom heartbeat message processing method for the client
+type myClientHeartBeatRouter struct {
+	znet.BaseRouter
+}
+
+func (r *myClientHeartBeatRouter) Handle(request ziface.IRequest) {
+	// Business logic processing
+	fmt.Println("in myClientHeartBeatRouter Handle, recv from client : msgId=", request.GetMsgID(), ", data=", string(request.GetData()))
+}
+
+func main() {
+	// Create a client handle using the Zinx API
+	client := znet.NewClient("127.0.0.1", 8999)
+
+	myHeartBeatMsgID := 88888
+
+	// Start heartbeat check
+	client.StartHeartBeatWithOption(3*time.Second, &ziface.HeartBeatOption{
+		MakeMsg:          myClientHeartBeatMsg,
+		OnRemoteNotAlive: myClientOnRemoteNotAlive,
+		Router:           &myClientHeartBeatRouter{},
+		HeadBeatMsgID:    uint32(myHeartBeatMsgID),
+	})
+
+	// Start the client
+	client.Start()
+
+	select {}
+}
+```
+
+### 3.3 Setting HeartBeatMax for Maximum Timeout
+It can be set through the zinx.json configuration file or passed through the Option when creating a Server.
+
+> conf/zinx.json
+```json
+{
+  "Name":"Zinx Heartbeat",
+  "Host":"127.0.0.1",
+  "TcpPort":8999,
+  "MaxConn":3,
+  "WorkerPoolSize":10,
+  "LogDebugClose": true,
+  "HeartbeatMax": 10
+}
+```
+
+Alternatively, the HeartBeatMax parameter can be passed through the creation of the Server:
+```go
+func main() {
+	s := znet.NewUserConfServer(&zconf.Config{
+		HeartbeatMax: 20, // Set the maximum timeout interval (in seconds)
+	})
+
+	myHeartBeatMsgID := 88888
+
+	// Start heartbeating
+	s.StartHeartBeatWithOption(1*time.Second, &ziface.HeartBeatOption{
+		MakeMsg:          myHeartBeatMsg,
+		OnRemoteNotAlive: myOnRemoteNotAlive,
+		Router:           &myHeartBeatRouter{},
+		HeadBeatMsgID:    uint32(myHeartBeatMsgID),
+	})
+
+	s.Serve()
+}
+```
 
 
