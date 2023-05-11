@@ -1,3 +1,5 @@
+> Case Source Code : https://github.com/aceld/zinx-usage/tree/main/zinx_logger
+
 ## 1. Configure Zinx Log Path
 Zinx provides a default log format for output, and the default configuration is in `./conf/zinx.json` to configure the log output path and file name.
 
