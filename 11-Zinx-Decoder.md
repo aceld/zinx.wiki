@@ -286,10 +286,10 @@ func (tlv *TLVDecoder) Intercept(chain ziface.IChain) ziface.IcResp {
 ## 2.3 HTLVCRC-Decoder (Big-Endian Byte Order)
 #### 2.3.1 Message Format
 ```bash
-+------+-------+---------+--------+--------+
++--------+--------+---------+--------+--------+
 | Header |  Code  | DataLen |  Data  |  CRC   |
 | 1 byte | 1 byte | 1 byte  | N bytes| 2 bytes|
-+------+-------+---------+--------+--------+
++--------+--------+---------+--------+--------+
 
 Sample Data:
 Header   Code    DataLen     Body                      CRC
@@ -391,10 +391,10 @@ func (hcd *HtlvCrcDecoder) Intercept(chain ziface.IChain) ziface.IcResp {
 ### 2.4 LTV-Decoder (Little-Endian Byte Order)
 #### 2.4.1 Message Format
 ```bash
-+---------------+---------------+---------------+
-|    Length     |     Tag       |     Value     |
++----------------+----------------+---------------+
+|    Length      |     Tag        |     Value     |
 | uint32(4 bytes)| uint32(4 bytes)|    n bytes    |
-+---------------+---------------+---------------+
++----------------+----------------+---------------+
 Length: uint32, 4 bytes, indicating the length of the Value
 Tag: uint32, 4 bytes
 Value: n bytes
