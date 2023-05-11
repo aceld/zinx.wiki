@@ -1,3 +1,5 @@
+> Case Source Code : https://github.com/aceld/zinx-usage/tree/main/zinx_async_op
+
 ## 1. Why are messages processed asynchronously?
 Zinx's business threads are designed as a Worker Pool, where the number of workers handling business logic is controlled by WorkerPoolSize, which can be understood as the number of threads. Now, if at a certain point in time, one worker's logic contains a blocking operation, it will cause a delay in processing subsequent request messages by that worker. If all workers have long blocking logic, the server will struggle to handle client request messages in a timely manner. Therefore, it is recommended that the game business logic processed in the Worker Pool is generally non-blocking and operates purely in memory. If there are blocking operations, Zinx provides an asynchronous message processing module called Zasync_op.
 
