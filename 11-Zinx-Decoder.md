@@ -165,4 +165,370 @@ Before Decoding (16 bytes)                    After Decoding (13 bytes)
 +------+--------+------+----------------+    +------+----------------+
 ```
 
+## 2. Zinx Integrated Decoders
+### 2.1 IDecoder
+Zinx provides the IDecoder decoding interface:
+
+```go
+type IDecoder interface {
+	IInterceptor
+	GetLengthField() *LengthField
+}
+```
+
+The IDecoder interface extends the `IInterceptor` interface. Therefore, to implement a Decoder instance, the following methods need to be implemented:
+```go
+GetLengthField() *LengthField  // Allows Zinx to obtain the LengthField parameters of the current Decoder
+Intercept(IChain) IcResp       // Decoding action of the Decoder in the interceptor
+```
+
+### 2.2 TLV Decoder (Big Endian Byte Order)
+Zinx currently uses the TLV (Tag-Length-Value) protocol as the default message protocol, and it uses the big endian byte alignment.
+
+> Note: The TLV Decoder (Big Endian Byte Order) is the default frame parsing method in Zinx.
+
+#### 2.2.1 Message Format
+
+```bash
++---------------+---------------+---------------+
+|     Tag       |    Length     |     Value     |
+| uint32(4byte) | uint32(4byte) |   n byte      |
++---------------+---------------+---------------+
+
+Tag:    uint32 type, 4 bytes in size
+Length: uint32 type, 4 bytes in size, represents the length of the Value
+Value:  n bytes in size
+```
+
+#### 2.2.2 Configuration Parameters for LengthField
+
+```bash
+lengthFieldOffset   = 4            (Length is located at byte index 4) Offset of the length field
+lengthFieldLength   = 4            (Length is 4 bytes in size) Number of bytes occupied by the length field
+lengthAdjustment    = 0            (Length only represents the length of the Value, the program reads only the specified length of bytes and stops. If there are additional 2 bytes for CRC after Value, then it would be +2. If Length indicates the total length of Tag + Length + Value, then it would be -8.)
+initialBytesToStrip = 0            (This 0 indicates that the complete protocol content, including Tag + Length + Value, is returned. If you only want to return the Value content by removing the 4 bytes of Tag and 4 bytes of Length, then it would be 8.) Number of bytes to be stripped from the decoded frame initially
+maxFrameLength      = 2^32 + 4 + 4 (Since Length is of type uint32, 2^32 represents the maximum length of Value. Additionally, Tag and Length each occupy 4 bytes.)
+```
+
+#### 2.2.3 TLV-Decoder Implementation Code
+
+> Interceptor implementation:
+
+```go
+const TLV_HEADER_SIZE = 8 // Represents the length of an empty TLV packet
+
+type TLVDecoder struct {
+	Tag    uint32 // Message type
+	Length uint32 // Message length
+	Value  []byte // Message content
+}
+
+func NewTLVDecoder() ziface.IDecoder {
+	return &TLVDecoder{}
+}
+
+func (tlv *TLVDecoder) GetLengthField() *ziface.LengthField {
+
+	return &ziface.LengthField{
+		MaxFrameLength:      math.MaxUint32 + 4 + 4,
+		LengthFieldOffset:   4,
+		LengthFieldLength:   4,
+		LengthAdjustment:    0,
+		InitialBytesToStrip: 0,
+	}
+}
+
+func (tlv *TLVDecoder) decode(data []byte) *TLVDecoder {
+	tlvData := TLVDecoder{}
+	// Get T
+	tlvData.Tag = binary.BigEndian.Uint32(data[0:4])
+	// Get L
+	tlvData.Length = binary.BigEndian.Uint32(data[4:8])
+	// Determine the length of V
+	tlvData.Value = make([]byte, tlvData.Length)
+
+	// Get V
+	binary.Read(bytes.NewBuffer(data[8:8+tlvData.Length]), binary.BigEndian, tlvData.Value)
+
+	return &tlvData
+}
+
+func (tlv *TLVDecoder) Intercept(chain ziface.IChain) ziface.IcResp {
+
+	// 1. Get the IMessage from Zinx
+	iMessage := chain.GetIMessage()
+	if iMessage == nil {
+		// Proceed to the next layer in the chain
+		return chain.ProceedWithIMessage(iMessage, nil)
+	}
+
+	// 2. Get the data
+	data := iMessage.GetData()
+
+	// 3. If the data is less than the header size, proceed to the next layer
+	if len(data) < TLV_HEADER_SIZE {
+		return chain.ProceedWithIMessage(iMessage, nil)
+	}
+
+	// 4. Decode TLV
+	tlvData := tlv.decode(data)
+
+	// 5. Set the decoded data back to the IMessage, Zinx's Router requires MsgID for addressing
+	iMessage.SetMsgID(tlvData.Tag)
+	iMessage.SetData(tlvData.Value)
+	iMessage.SetDataLen(tlvData.Length)
+
+	// 6. Proceed to the next layer with the decoded data
+	return chain.ProceedWithIMessage(iMessage, *tlvData)
+}
+```
+
+## 2.3 HTLVCRC-Decoder (Big-Endian Byte Order)
+#### 2.3.1 Message Format
+```bash
++------+-------+---------+--------+--------+
+| Header |  Code  | DataLen |  Data  |  CRC   |
+| 1 byte | 1 byte | 1 byte  | N bytes| 2 bytes|
++------+-------+---------+--------+--------+
+
+Sample Data:
+Header   Code    DataLen     Body                      CRC
+A2       10       0E       0102030405060708091011121314 050B
+
+Explanation:
+  DataLen (len) is 14 (0E), which represents the length of the Body only.
+```
+
+#### 2.3.2 LengthField Configuration Parameters
+```bash
+lengthFieldOffset   = 2      (The index of len is 2, counting from 0) Offset of the length field
+lengthFieldLength   = 1      (len is 1 byte) Length of the length field in bytes
+lengthAdjustment    = 2      (len only represents the length of the Body, the program will only read len bytes and end, but there are still 2 bytes for CRC, so it is +2)
+initialBytesToStrip = 0      (This 0 represents the complete protocol content. If you don't want A2, then it would be 1) Number of bytes to strip from the decoded frame
+maxFrameLength      = 255 + 4 (Start Code, Code, CRC) (len is 1 byte, so the maximum length is the maximum value of an unsigned 1-byte integer)
+```
+
+## 2.3 HTLVCRC-Decoder (Big-Endian Byte Order)
+
+### 2.3.3 Implementation Code
+
+```go
+const HEADER_SIZE = 5
+
+type HtlvCrcDecoder struct {
+	Head    byte   // Header
+	Funcode byte   // Code
+	Length  byte   // Data Length
+	Body    []byte // Data
+	Crc     []byte // CRC Checksum
+	Data    []byte // Original Data
+}
+
+func NewHTLVCRCDecoder() ziface.IDecoder {
+	return &HtlvCrcDecoder{}
+}
+
+func (hcd *HtlvCrcDecoder) GetLengthField() *ziface.LengthField {
+	return &ziface.LengthField{
+		MaxFrameLength:      math.MaxInt8 + 4,
+		LengthFieldOffset:   2,
+		LengthFieldLength:   1,
+		LengthAdjustment:    2,
+		InitialBytesToStrip: 0,
+	}
+}
+
+func (hcd *HtlvCrcDecoder) decode(data []byte) *HtlvCrcDecoder {
+	datasize := len(data)
+
+	htlvData := HtlvCrcDecoder{
+		Data: data,
+	}
+
+	// Parse Header
+	htlvData.Head = data[0]
+	htlvData.Funcode = data[1]
+	htlvData.Length = data[2]
+	htlvData.Body = data[3 : datasize-2]
+	htlvData.Crc = data[datasize-2 : datasize]
+
+	// CRC Check
+	if !CheckCRC(data[:datasize-2], htlvData.Crc) {
+		zlog.Ins().DebugF("CRC check failed %s %s\n", hex.EncodeToString(data), hex.EncodeToString(htlvData.Crc))
+		return nil
+	}
+
+	return &htlvData
+}
+
+func (hcd *HtlvCrcDecoder) Intercept(chain ziface.IChain) ziface.IcResp {
+	// 1. Get Zinx IMessage
+	iMessage := chain.GetIMessage()
+	if iMessage == nil {
+		// Proceed to the next layer in the chain
+		return chain.ProceedWithIMessage(iMessage, nil)
+	}
+
+	// 2. Get Data
+	data := iMessage.GetData()
+
+	// 3. If the read data is less than the header size, proceed to the next layer
+	if len(data) < HEADER_SIZE {
+		return chain.ProceedWithIMessage(iMessage, nil)
+	}
+
+	// 4. HTLV+CRC decoding
+	htlvData := hcd.decode(data)
+
+	// 5. Set the decoded data back to IMessage. Zinx's Router needs MsgID for addressing.
+	iMessage.SetMsgID(uint32(htlvData.Funcode))
+
+	// 6. Proceed with the decoded data to the next layer
+	return chain.ProceedWithIMessage(iMessage, *htlvData)
+}
+```
+
+### 2.4 LTV-Decoder (Little-Endian Byte Order)
+#### 2.4.1 Message Format
+```bash
++---------------+---------------+---------------+
+|    Length     |     Tag       |     Value     |
+| uint32(4 bytes)| uint32(4 bytes)|    n bytes    |
++---------------+---------------+---------------+
+Length: uint32, 4 bytes, indicating the length of the Value
+Tag: uint32, 4 bytes
+Value: n bytes
+```
+#### 2.4.2 LengthField Configuration Parameters
+```bash
+lengthFieldOffset   = 0            (Length field starts at index 0) Offset of the length field
+lengthFieldLength   = 4            (Length field is 4 bytes) Number of bytes occupied by the length field
+lengthAdjustment    = 4            (Length field only represents the length of the Value. Since the Value follows the Tag, we need to offset by 4 bytes to reach the start address of the Value. So, the value is set to +4. If the Length field represents the total length of Tag+Length+Value, then the value would be -4.)
+initialBytesToStrip = 0            (0 indicates returning the complete protocol content Tag+Length+Value. If you only want to return the Value content, excluding the 4 bytes of the Tag and 4 bytes of the Length, then this value would be 8. Number of bytes to strip from the decoded frame initially.
+maxFrameLength      = 2^32 + 4 + 4 (Since the Length field is uint32, 2^32 represents the maximum length of the Value. Additionally, Tag and Length each occupy 4 bytes.) Maximum length of the frame
+```
+
+## 2.4 LTV-Decoder Implementation Code
+
+```go
+const LTV_HEADER_SIZE = 8 // Size of the LTV header
+
+type LTV_Little_Decoder struct {
+	Length uint32 // Length of the message
+	Tag    uint32 // Type of the message
+	Value  []byte // Content of the message
+}
+
+func NewLTV_Little_Decoder() ziface.IDecoder {
+	return &LTV_Little_Decoder{}
+}
+
+func (ltv *LTV_Little_Decoder) GetLengthField() *ziface.LengthField {
+    
+	// Use the default TLV framing method
+	return &ziface.LengthField{
+		MaxFrameLength:      math.MaxUint32 + 4 + 4,
+		LengthFieldOffset:   0,
+		LengthFieldLength:   4,
+		LengthAdjustment:    4,
+		InitialBytesToStrip: 0,
+	}
+}
+
+func (ltv *LTV_Little_Decoder) decode(data []byte) *LTV_Little_Decoder {
+	ltvData := LTV_Little_Decoder{}
+
+	// Get the length (L)
+	ltvData.Length = binary.LittleEndian.Uint32(data[0:4])
+	// Get the tag (T)
+	ltvData.Tag = binary.LittleEndian.Uint32(data[4:8])
+	// Determine the length of the value (V)
+	ltvData.Value = make([]byte, ltvData.Length)
+
+	// Get the value (V)
+	binary.Read(bytes.NewBuffer(data[8:8+ltvData.Length]), binary.LittleEndian, ltvData.Value)
+
+	return &ltvData
+}
+
+func (ltv *LTV_Little_Decoder) Intercept(chain ziface.IChain) ziface.IcResp {
+	// 1. Get the IMessage from Zinx
+	iMessage := chain.GetIMessage()
+	if iMessage == nil {
+		// Proceed to the next layer in the chain
+		return chain.ProceedWithIMessage(iMessage, nil)
+	}
+
+	// 2. Get the data
+	data := iMessage.GetData()
+
+	// 3. If the data length is less than the LTV header size, proceed to the next layer
+	if len(data) < LTV_HEADER_SIZE {
+		// Proceed to the next layer in the chain
+		return chain.ProceedWithIMessage(iMessage, nil)
+	}
+
+	// 4. Decode the LTV message
+	ltvData := ltv.decode(data)
+
+	// 5. Set the decoded data back to the IMessage. Zinx's Router needs the MsgID for addressing.
+	iMessage.SetDataLen(ltvData.Length)
+	iMessage.SetMsgID(ltvData.Tag)
+	iMessage.SetData(ltvData.Value)
+
+	// 6. Proceed with the decoded data to the next layer
+	return chain.ProceedWithIMessage(iMessage, *ltvData)
+}
+```
+
+## 3. Using Custom Decoder
+Developers can also define their own custom decoder by referring to the implementations of the TLV-Decoder and HTLVCRC-Decoder. Then, they can set their custom decoder for the server or client using the SetDecoder(IDecoder) method.
+
+For example, in the case of a server, let's assume that the custom decoder is HTLVCRC-Decoder. You can set the custom decoder for the server as follows:
+
+```go
+func main() {
+	// Create a server instance
+	s := znet.NewServer()
+
+	// Set the HTLVCRC-Decoder for processing HTLVCRC protocol data
+	s.SetDecoder(zdecoder.NewHTLVCRCDecoder())
+    
+	s.AddRouter(0x10, &router.HtlvCrcBusinessRouter{}) // Simulate data with funcode field 0x10
+	s.AddRouter(0x13, &router.HtlvCrcBusinessRouter{}) // Simulate data with funcode field 0x13
+
+	// Start the server
+	s.Serve()
+}
+```
+The corresponding business logic is as follows:
+```go
+type HtlvCrcBusinessRouter struct {
+	znet.BaseRouter
+}
+
+func (this *HtlvCrcBusinessRouter) Handle(request ziface.IRequest) {
+
+	// Get the MsgID
+	msgID := request.GetMessage().GetMsgID()
+	zlog.Ins().DebugF("Call HtlvCrcBusinessRouter Handle %d %s\n", msgID, hex.EncodeToString(request.GetMessage().GetData()))
+
+	resp := request.GetResponse()
+	if resp == nil {
+		return
+	}
+
+	// Get the decoded data
+	htlvData := resp.(zdecoder.HtlvCrcDecoder)
+
+	zlog.Ins().DebugF("Performing business logic for msgid=0x10 with data: %+v\n", htlvData)
+}
+```
+
+
+
+
+
+
+
 
