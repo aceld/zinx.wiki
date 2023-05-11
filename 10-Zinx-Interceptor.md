@@ -1,3 +1,5 @@
+> Case Source Code : https://github.com/aceld/zinx-usage/tree/main/zinx_interceptor
+
 
 Zinx provides interceptors for data packet interception. During the process of reading data from the raw transmission, Zinx allows developers to add custom interceptors (IIterceptor) to connections for handling data in a chain of responsibility fashion. This enables developers to process packets based on their specific characteristics using different interceptor methods. There is no limit to the number of interceptors that can be added.
 
