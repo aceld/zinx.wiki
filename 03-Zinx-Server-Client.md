@@ -66,7 +66,7 @@ Of course, you can also set some basic information parameters through `$PWD/conf
 
 ### 2.1 Server Hook Configuration
 
-![](https://cdn.nlark.com/yuque/0/2023/jpeg/26269664/1679480962963-68fa2be1-b7b7-4319-b562-7eaa307073e4.jpeg)
+<img width="512" alt="image" src="https://github.com/aceld/zinx/assets/7778936/209aec4a-a1e6-4744-9607-cb6cef7dc452">
 
 The following method can be used to configure server hooks:
 ```go
