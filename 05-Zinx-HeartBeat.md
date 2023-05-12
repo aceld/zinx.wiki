@@ -3,7 +3,7 @@
 ## 1. HeartBeat Mechanism
 Zinx provides a heart beat mechanism, which is bi-directional. Both the server and the client can send heart beat messages to each other. The overall process of Zinx's heart beat mechanism is as follows:
 
-![](https://cdn.nlark.com/yuque/0/2023/jpeg/26269664/1679991105452-d6c02009-e3c6-40c2-b8ad-b5d2f2c58b1f.jpeg)
+<img width="1022" alt="image" src="https://github.com/aceld/zinx/assets/7778936/4ccbf045-5444-4228-857f-9a68779d2cb8">
 
 
 The process of heartbeat detection as part of the above mechanism is as follows:
