@@ -87,7 +87,9 @@ func DoConnectionLost(conn ziface.IConnection) {
 	//...
 }
 ```
-![](https://cdn.nlark.com/yuque/0/2023/jpeg/26269664/1679480964927-32160375-538d-4f7b-aeff-3dc8183fd9ee.jpeg)
+<img width="512" alt="image" src="https://github.com/aceld/zinx/assets/7778936/6d12ce8a-b484-417b-97d7-179d0a2fa437">
+
+
 The following method can be used to configure server hooks:
 ```go
 //...
