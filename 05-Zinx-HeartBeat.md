@@ -8,7 +8,8 @@ Zinx provides a heart beat mechanism, which is bi-directional. Both the server a
 
 The process of heartbeat detection as part of the above mechanism is as follows:
 
-![](https://cdn.nlark.com/yuque/0/2023/jpeg/26269664/1679972239881-80d92e72-0a22-469f-814f-3607980c82c7.jpeg)
+<img width="956" alt="image" src="https://github.com/aceld/zinx/assets/7778936/05d15738-6577-4da7-a7ae-b8b50b497545">
+
 
 The parameters involved in the heartbeat detection process, such as `interval`, `HeartBeatMax`, `MakeMsg` (to make heartbeat messages), `OnRemoteNotAlive` (the callback logic for remote heartbeat timeout), `HeartBeatMsgID` (the message ID for heartbeat messages), and `Router` (the logic to handle heartbeat messages), can all be configured by developers. If developers have no customized requirements, Zinx also provides some default parameters for developers to use directly.
 
