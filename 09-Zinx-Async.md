@@ -6,7 +6,7 @@ Zinx's business threads are designed as a Worker Pool, where the number of worke
 ## 2. Zasync_op
 After Zasync_op processes asynchronous messages, they are returned to the original worker handling the business logic. This design avoids potential issues of dirty reads and writes in the business logic.
 
-![image](https://github.com/aceld/zinx/assets/7778936/7538c46a-1f40-4469-9173-e43f1a642dd5)
+![1111222](https://github.com/aceld/zinx/assets/7778936/5f3cb931-4dcf-4173-bdde-fa0968ead424)
 
 ## 3. Usage Steps
 ### 3.1 Call Async Process
