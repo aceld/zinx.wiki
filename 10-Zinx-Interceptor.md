@@ -4,8 +4,7 @@
 Zinx provides interceptors for data packet interception. During the process of reading data from the raw transmission, Zinx allows developers to add custom interceptors (IIterceptor) to connections for handling data in a chain of responsibility fashion. This enables developers to process packets based on their specific characteristics using different interceptor methods. There is no limit to the number of interceptors that can be added.
 
 Zinx's interceptor is built on top of a chain of responsibility (IChain), where interceptors (IInterceptor) are executed in sequence.
-
-![](https://cdn.nlark.com/yuque/0/2023/jpeg/26269664/1681281680525-d3645637-3038-4222-a9ef-1ab40260dfac.jpeg)
+<img width="572" alt="image" src="https://github.com/aceld/zinx/assets/7778936/a017501f-0f6a-46f0-9fca-e49e1a855352">
 
 ## 1. IChain Interface
 The `IChain` interface is defined as follows:
