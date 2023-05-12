@@ -24,7 +24,7 @@ The parameters involved in the heartbeat detection process, such as `interval`, 
 | func notAliveDefaultFunc(conn ziface.IConnection)  | <img width="699" alt="image" src="https://user-images.githubusercontent.com/7778936/237062719-bc5926e3-2f10-43aa-8db4-9bbfc8ecd061.png">
 |
 
-## 2.2 Start Heartbeat Detection with Default Parameters on Server Side
+### 2.2 Start Heartbeat Detection with Default Parameters on Server Side
 ```go
 package main
 
@@ -45,7 +45,7 @@ func main() {
 }
 
 ```
-## 2.3 Starting default Heartbeat detection for client
+### 2.3 Starting default Heartbeat detection for client
 ```go
 package main
 
