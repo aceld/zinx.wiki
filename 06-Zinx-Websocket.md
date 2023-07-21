@@ -1,5 +1,27 @@
 > Case Source Code : https://github.com/aceld/zinx-usage/tree/main/zinx_websocket
 
+`zinx.json` configuration is as follows:
+
+```json
+{
+  "Name": "zinx v-0.10 demoApp",
+  "Host": "127.0.0.1",
+  "KcpPort": 7777,
+  "MaxConn": 3,
+  "WorkerPoolSize": 10,
+  "LogDir": "./mylog",
+  "LogFile": "zinx.log",
+  "Mode": "websocket"
+}
+```
+
+Mode:
+
+* "tcp": TCP listening,
+* "websocket": WebSocket listening,
+* "kcp": KCP listening,
+* Empty: Enable all modes simultaneously.
+
 ## 1. Server Service
 
 The core code to upgrade `net.conn` to websocket in Go is as follows:
