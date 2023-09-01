@@ -6,7 +6,7 @@ https://github.com/aceld/zinx-usage/tree/main/quick_start
 $go get github.com/aceld/zinx
 ```
 
-> Note: Zinx requires Golang version 1.16+
+> Note: Zinx requires Golang version 1.17+
 
 ## I. Zinx-Server
 A server application developed based on the Zinx framework, the main function steps are relatively simple, requiring a maximum of only 3 steps.
